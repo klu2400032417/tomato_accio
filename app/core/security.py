@@ -5,12 +5,17 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 import jwt
 from fastapi import Depends, Query, Request
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 
 VALID_ROLES = {"customer", "restaurant", "rider", "admin"}
-
+bearer_scheme = HTTPBearer(
+    scheme_name="BearerAuth",
+    auto_error=False
+)
 
 @dataclass(frozen=True)
 class AuthUser:
@@ -82,9 +87,13 @@ def _extract_bearer(request: Request, token_query: str | None = None) -> str:
     raise AppError(401, "UNAUTHORIZED", "Missing Bearer authentication token")
 
 
-async def get_current_user(request: Request) -> AuthUser:
-    token = _extract_bearer(request)
-    return decode_access_token(token)
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> AuthUser:
+    if not credentials or credentials.scheme.lower() != "bearer":
+        raise AppError(401, "UNAUTHORIZED", "Missing Bearer authentication token")
+
+    return decode_access_token(credentials.credentials)
 
 
 async def get_current_user_sse(
